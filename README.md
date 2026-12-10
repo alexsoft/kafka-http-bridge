@@ -113,8 +113,11 @@ docker run -p 8080:8080 \
   ghcr.io/alexsoft/kafka-http-bridge:1.0.4
 ```
 
-Image tags: `1.0.4` (a release), `1.0` (latest patch of that minor),
-`sha-<commit>` (exact build).
+Image tags: `1.0.4` (a release; pin this in production), `1.0` (latest patch
+of that minor), `1` (latest release of that major), `latest` (newest release,
+may include breaking changes). For a byte-for-byte guarantee, pin the digest:
+`ghcr.io/alexsoft/kafka-http-bridge@sha256:<digest>`. The source commit is in
+the image's `org.opencontainers.image.revision` label.
 
 **Or build from source:**
 
