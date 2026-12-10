@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/twmb/franz-go/pkg/kerr"
 )
@@ -35,10 +36,54 @@ func New(p Producer, logger *slog.Logger, maxBodyBytes int64) *Server {
 // Handler returns the configured HTTP router.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /topics/{topic}/messages", s.handleProduce)
-	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /ready", s.handleReady)
-	return mux
+	mux.Handle("POST /topics/{topic}/messages", route(s.handleProduce))
+	mux.Handle("GET /health", route(s.handleHealth))
+	mux.Handle("GET /ready", route(s.handleReady))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Anything ServeMux picks that is not a route is one of its built-in
+		// responses: a plain-text 404, a 405 with an Allow header, or a
+		// redirect to the cleaned path. Run those through jsonFallback so
+		// every response the bridge returns has a JSON body.
+		if h, _ := mux.Handler(r); !isRoute(h) {
+			h.ServeHTTP(&jsonFallback{ResponseWriter: w}, r)
+			return
+		}
+		// Serve routes through the mux itself: it sets the path values.
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// route marks the bridge's own handlers, so Handler can tell them apart from
+// ServeMux's built-in responses.
+type route http.HandlerFunc
+
+func (rt route) ServeHTTP(w http.ResponseWriter, r *http.Request) { rt(w, r) }
+
+func isRoute(h http.Handler) bool {
+	_, ok := h.(route)
+	return ok
+}
+
+// jsonFallback rewrites a ServeMux built-in response into the bridge's JSON
+// error body. Headers set before WriteHeader (Allow, Location) are kept and
+// Content-Type becomes application/json; the plain-text or HTML body is
+// discarded. It wraps only those built-ins, never the bridge's own handlers.
+type jsonFallback struct {
+	http.ResponseWriter
+	wroteHeader bool
+}
+
+func (j *jsonFallback) WriteHeader(code int) {
+	if j.wroteHeader {
+		return
+	}
+	j.wroteHeader = true
+	writeError(j.ResponseWriter, code, strings.ToLower(http.StatusText(code)))
+}
+
+func (j *jsonFallback) Write(p []byte) (int, error) {
+	return len(p), nil
 }
 
 type produceResponse struct {

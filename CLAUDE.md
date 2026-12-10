@@ -54,6 +54,12 @@ with a fake. When adding a producer method the HTTP layer needs, add it to the
 
 ## Behaviors that aren't obvious from a single file
 
+- **Every response body is JSON**, including ServeMux's built-in 404 / 405 /
+  path-cleaning redirect. `server.Handler` tells routes apart from those
+  built-ins by type: register new routes as `mux.Handle(pattern, route(h))`.
+  A handler registered without `route(...)` is treated as a built-in and its
+  body is replaced with a JSON error.
+
 - **Error → HTTP status mapping** lives in `server.produceErrorStatus`. It
   inspects franz-go's `kerr` sentinels: unknown topic → `404`, message too large
   → `413`, deadline exceeded → `504`, everything else → `502`. When changing
