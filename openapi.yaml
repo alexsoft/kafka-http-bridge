@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kafka HTTP Bridge
-  version: 1.0.3
+  version: 1.0.4
   summary: Produce to Kafka over plain HTTP.
   description: |
     `POST` a body to a topic URL; the bridge forwards the body to Kafka
@@ -41,12 +41,17 @@ paths:
           in: path
           required: true
           description: |
-            Target Kafka topic. Must already exist. The bridge does not
-            validate the name; Kafka's rules apply (`[a-zA-Z0-9._-]`, max 249
-            chars) and an invalid name surfaces as a produce failure.
+            Target Kafka topic. Must already exist. The bridge checks the name
+            against Kafka's naming rules before producing: 1–249 characters
+            from `[a-zA-Z0-9._-]`, and not `.` or `..`. A name that breaks
+            them is rejected with `400` without contacting Kafka.
           schema:
             type: string
             minLength: 1
+            maxLength: 249
+            pattern: '^[a-zA-Z0-9._-]+$'
+            not:
+              enum: ['.', '..']
           example: orders
         - name: X-Kafka-Key
           in: header
@@ -86,13 +91,30 @@ paths:
                 partition: 1
                 offset: 847
         '400':
-          description: The request body could not be read (or the topic was empty).
+          description: |
+            The topic name breaks Kafka's naming rules (see the `topic`
+            parameter), or the request body could not be read.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                error: failed to read request body
+              examples:
+                topicTooLong:
+                  summary: Topic name longer than 249 characters
+                  value:
+                    error: topic name exceeds 249 characters
+                topicIllegalChars:
+                  summary: Topic name contains characters Kafka forbids
+                  value:
+                    error: "topic name may only contain ASCII letters, digits, '.', '_' and '-'"
+                topicDotName:
+                  summary: Topic name is `.` or `..`
+                  value:
+                    error: 'topic name must not be "." or ".."'
+                bodyUnreadable:
+                  summary: Request body could not be read
+                  value:
+                    error: failed to read request body
         '404':
           description: Unknown topic or partition. Topics are never auto-created.
           content:
