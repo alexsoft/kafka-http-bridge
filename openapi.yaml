@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kafka HTTP Bridge
-  version: 1.0.4
+  version: 1.0.5
   summary: Produce to Kafka over plain HTTP.
   description: |
     `POST` a body to a topic URL; the bridge forwards the body to Kafka
@@ -155,11 +155,11 @@ paths:
                 clientLimit:
                   summary: Over the Kafka client's batch limit
                   value:
-                    error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept. (uncompressed_bytes=1000100)'
+                    error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept (uncompressed_bytes=1000100)'
                 brokerLimit:
                   summary: Over the topic's max.message.bytes
                   value:
-                    error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept.'
+                    error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept'
         '502':
           description: |
             Produce failed after retries (`KAFKA_PRODUCE_RETRIES`), e.g. the
