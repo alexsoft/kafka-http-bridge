@@ -63,9 +63,11 @@ paths:
           in: header
           required: false
           description: |
-            Record key, sent as its UTF-8 bytes. Absent or empty → nil key and
-            the partitioner spreads records; present → murmur2 hash, so the
-            same key always lands on the same partition (per-key ordering).
+            Record key, sent as the header value's bytes, unchanged. Absent or
+            empty → nil key and the partitioner spreads records; present →
+            murmur2 hash, so the same key always lands on the same partition
+            (per-key ordering). Send it at most once: if the header is
+            repeated, only the first value is used and the rest are ignored.
           schema:
             type: string
           example: customer-42
