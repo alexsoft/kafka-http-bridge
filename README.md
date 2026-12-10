@@ -43,6 +43,8 @@ curl -X POST localhost:8090/topics/demo/messages \
 
 ## API
 
+Machine-readable spec: [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1).
+
 ### `POST /topics/{topic}/messages`
 
 | | |
@@ -98,9 +100,11 @@ empty broker list) fail fast at startup with a descriptive error.
 | `SHUTDOWN_TIMEOUT` | `10s` | graceful drain on SIGINT/SIGTERM |
 | `BRIDGE_MAX_BODY_BYTES` | `1048576` (1 MiB) | max request body; larger → `413` |
 
-> **Raising `BRIDGE_MAX_BODY_BYTES`** above ~1 MiB requires raising the
-> broker/topic `max.message.bytes` *and* franz-go's batch limit in step —
-> otherwise oversized requests pass the HTTP check and fail at produce time.
+> **`BRIDGE_MAX_BODY_BYTES` is not the only size limit.** The Kafka client's
+> batch limit (1,000,012 bytes, including key and record overhead) is lower
+> than the 1 MiB default, so bodies between about 1,000,000 bytes and 1 MiB
+> pass the HTTP check and are rejected at produce time — still a `413`. The
+> broker/topic `max.message.bytes` applies too.
 
 ## Deployment
 

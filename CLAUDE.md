@@ -74,8 +74,12 @@ with a fake. When adding a producer method the HTTP layer needs, add it to the
   this bridge's one-record-per-batch synchronous pattern. See the comment in
   `producer.New` before changing it.
 - **Body size cap** (`BRIDGE_MAX_BODY_BYTES`, default 1 MiB) is enforced via
-  `http.MaxBytesReader` *before* produce. Raising it above ~1 MiB also requires
-  raising the broker/topic `max.message.bytes` and franz-go's batch limit in step.
+  `http.MaxBytesReader` *before* produce. It is not the only limit: franz-go's
+  default batch cap (1,000,012 bytes, including key and record overhead) is
+  *lower* than the 1 MiB default, so bodies between ~1,000,000 bytes and 1 MiB
+  pass the HTTP check and fail at produce with `kerr.MessageTooLarge` → `413`.
+  To make this cap the real limit, set franz-go's `ProducerBatchMaxBytes` and
+  the broker/topic `max.message.bytes` to match it.
 - **Delivery is at-least-once.** Idempotent produce prevents broker-side dup, but
   an HTTP client that times out and retries can still create a duplicate.
 
