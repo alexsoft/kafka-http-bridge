@@ -268,3 +268,54 @@ func TestReady(t *testing.T) {
 		}
 	})
 }
+
+// Responses the router generates itself (no route matched) must be JSON like
+// every other error, not net/http's plain-text defaults.
+func TestRouterErrorsAreJSON(t *testing.T) {
+	cases := []struct {
+		name      string
+		method    string
+		target    string
+		wantCode  int
+		wantError string
+		wantAllow string
+		wantLoc   string
+	}{
+		{"unknown path", http.MethodGet, "/nope", http.StatusNotFound, "not found", "", ""},
+		{"trailing slash", http.MethodPost, "/topics/orders/messages/", http.StatusNotFound, "not found", "", ""},
+		{"wrong method on produce", http.MethodGet, "/topics/orders/messages", http.StatusMethodNotAllowed, "method not allowed", "POST", ""},
+		{"wrong method on health", http.MethodPost, "/health", http.StatusMethodNotAllowed, "method not allowed", "GET, HEAD", ""},
+		// ServeMux redirects unclean paths to their cleaned form, whether or not
+		// the cleaned path matches a route.
+		{"unclean path to a route", http.MethodGet, "//health", http.StatusTemporaryRedirect, "temporary redirect", "", "/health"},
+		{"unclean path to no route", http.MethodPost, "/topics//messages", http.StatusTemporaryRedirect, "temporary redirect", "", "/topics/messages"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newTestServer(&fakeProducer{})
+			req := httptest.NewRequest(tc.method, tc.target, nil)
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.wantCode, rec.Body.String())
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", ct)
+			}
+			if got := rec.Header().Get("Allow"); got != tc.wantAllow {
+				t.Errorf("Allow = %q, want %q", got, tc.wantAllow)
+			}
+			if got := rec.Header().Get("Location"); got != tc.wantLoc {
+				t.Errorf("Location = %q, want %q", got, tc.wantLoc)
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body is not JSON: %v; body=%q", err, rec.Body.String())
+			}
+			if body["error"] != tc.wantError {
+				t.Errorf("error = %q, want %q", body["error"], tc.wantError)
+			}
+		})
+	}
+}

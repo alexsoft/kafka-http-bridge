@@ -60,7 +60,10 @@ curl -X POST localhost:8090/topics/demo/messages \
 | `502` | produce failed after retries (e.g. cluster unreachable) |
 | `504` | produce exceeded `KAFKA_PRODUCE_TIMEOUT` |
 
-Errors come back as `{"error": "..."}`. Because this is an internal bridge the
+Errors come back as `{"error": "..."}` — on every endpoint, including the
+router's own responses: `404 {"error":"not found"}` for an unknown path, and
+`405 {"error":"method not allowed"}` (with an `Allow` header) for a wrong
+method. Because this is an internal bridge the
 message keeps the underlying broker detail to aid debugging — return a generic
 message to clients before exposing it to untrusted callers.
 
