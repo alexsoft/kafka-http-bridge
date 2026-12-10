@@ -11,6 +11,7 @@ import (
 	"regexp"
 
 	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // Producer is the subset of Kafka behavior the HTTP layer depends on.
@@ -122,7 +123,11 @@ func produceErrorStatus(err error) (int, string) {
 		return http.StatusNotFound, "unknown topic or partition: " + err.Error()
 	case errors.Is(err, kerr.MessageTooLarge):
 		return http.StatusRequestEntityTooLarge, "message too large: " + err.Error()
-	case errors.Is(err, context.DeadlineExceeded):
+	// KAFKA_PRODUCE_TIMEOUT expiring fails the record with kgo.ErrRecordTimeout
+	// (wrapping the last retry error, if any), not context.DeadlineExceeded.
+	// Checked after the cases above so a timeout while retrying an unknown
+	// topic still reports the more actionable 404.
+	case errors.Is(err, kgo.ErrRecordTimeout), errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout, "produce timed out: " + err.Error()
 	default:
 		return http.StatusBadGateway, "failed to produce message: " + err.Error()

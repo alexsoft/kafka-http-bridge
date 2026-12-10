@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // fakeProducer is a test double for the Producer interface.
@@ -201,6 +203,12 @@ func TestProduceErrorMapping(t *testing.T) {
 		{"unknown topic", kerr.UnknownTopicOrPartition, http.StatusNotFound},
 		{"message too large", kerr.MessageTooLarge, http.StatusRequestEntityTooLarge},
 		{"deadline exceeded", context.DeadlineExceeded, http.StatusGatewayTimeout},
+		// KAFKA_PRODUCE_TIMEOUT expiring surfaces as kgo.ErrRecordTimeout, not
+		// context.DeadlineExceeded; franz-go wraps the last retry error with it.
+		{"record timeout", kgo.ErrRecordTimeout, http.StatusGatewayTimeout},
+		{"record timeout after retries", fmt.Errorf("%w, last err: %w", kgo.ErrRecordTimeout, kerr.NotEnoughReplicas), http.StatusGatewayTimeout},
+		// Timing out while retrying a missing topic is still the client's mistake.
+		{"record timeout on unknown topic", fmt.Errorf("%w, last err: %w", kgo.ErrRecordTimeout, kerr.UnknownTopicOrPartition), http.StatusNotFound},
 		{"generic failure", errors.New("broker down"), http.StatusBadGateway},
 	}
 	for _, tc := range cases {

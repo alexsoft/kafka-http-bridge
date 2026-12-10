@@ -56,8 +56,11 @@ with a fake. When adding a producer method the HTTP layer needs, add it to the
 
 - **Error → HTTP status mapping** lives in `server.produceErrorStatus`. It
   inspects franz-go's `kerr` sentinels: unknown topic → `404`, message too large
-  → `413`, deadline exceeded → `504`, everything else → `502`. When changing
-  error handling, keep client mistakes distinguishable from cluster outages.
+  → `413`, timeout → `504`, everything else → `502`. Note that
+  `KAFKA_PRODUCE_TIMEOUT` expiring surfaces as `kgo.ErrRecordTimeout`, **not**
+  `context.DeadlineExceeded` (nothing puts a deadline on the request context),
+  so both are matched. When changing error handling, keep client mistakes
+  distinguishable from cluster outages.
 - **Topics are never auto-created** — producing to an unknown topic returns `404`.
   Tests and local runs must create topics out of band first (see README).
 - **Partitioner is deliberately `UniformBytesPartitioner`, not the default.** The
