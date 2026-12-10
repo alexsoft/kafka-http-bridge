@@ -51,11 +51,9 @@ type errorResponse struct {
 }
 
 func (s *Server) handleProduce(w http.ResponseWriter, r *http.Request) {
-	// Defensive: the {topic} route segment is never empty in practice, but
-	// guard anyway so the handler is safe if called directly or routing changes.
 	topic := r.PathValue("topic")
-	if topic == "" {
-		writeError(w, http.StatusBadRequest, "topic must not be empty")
+	if msg := validateTopic(topic); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
 
@@ -85,6 +83,33 @@ func (s *Server) handleProduce(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, produceResponse{Topic: topic, Partition: partition, Offset: offset})
+}
+
+// maxTopicLen is Kafka's topic name length limit.
+const maxTopicLen = 249
+
+// validateTopic applies Kafka's own topic naming rules (1–249 chars from
+// [a-zA-Z0-9._-], not "." or "..") and returns a client-facing message, or ""
+// if the name is valid. It must never be stricter than Kafka, or it would
+// reject topics that exist. Checking here, before the name reaches the Kafka
+// client, also keeps unbounded user input out of the wire protocol, where
+// strings carry an int16 length prefix.
+func validateTopic(topic string) string {
+	switch {
+	case topic == "":
+		return "topic must not be empty"
+	case len(topic) > maxTopicLen:
+		return "topic name exceeds 249 characters"
+	case topic == "." || topic == "..":
+		return `topic name must not be "." or ".."`
+	}
+	for i := 0; i < len(topic); i++ {
+		c := topic[i]
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return "topic name may only contain ASCII letters, digits, '.', '_' and '-'"
+		}
+	}
+	return ""
 }
 
 // produceErrorStatus maps a produce failure to an HTTP status and message so
