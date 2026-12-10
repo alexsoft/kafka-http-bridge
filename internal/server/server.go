@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 
 	"github.com/twmb/franz-go/pkg/kerr"
 )
@@ -88,6 +89,9 @@ func (s *Server) handleProduce(w http.ResponseWriter, r *http.Request) {
 // maxTopicLen is Kafka's topic name length limit.
 const maxTopicLen = 249
 
+// legalTopicName is Kafka's legal character set for topic names.
+var legalTopicName = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
+
 // validateTopic applies Kafka's own topic naming rules (1–249 chars from
 // [a-zA-Z0-9._-], not "." or "..") and returns a client-facing message, or ""
 // if the name is valid. It must never be stricter than Kafka, or it would
@@ -102,12 +106,8 @@ func validateTopic(topic string) string {
 		return "topic name exceeds 249 characters"
 	case topic == "." || topic == "..":
 		return `topic name must not be "." or ".."`
-	}
-	for i := 0; i < len(topic); i++ {
-		c := topic[i]
-		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '_' || c == '-') {
-			return "topic name may only contain ASCII letters, digits, '.', '_' and '-'"
-		}
+	case !legalTopicName.MatchString(topic):
+		return "topic name may only contain ASCII letters, digits, '.', '_' and '-'"
 	}
 	return ""
 }
