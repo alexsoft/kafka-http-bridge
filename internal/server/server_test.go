@@ -105,6 +105,64 @@ func TestProduceEmptyTopic(t *testing.T) {
 	}
 }
 
+func TestProduceValidTopicNames(t *testing.T) {
+	cases := map[string]string{
+		"all legal chars": "Orders_v2.eu-west-1",
+		"max length":      strings.Repeat("a", 249),
+		"leading dot":     ".internal",
+		"three dots":      "...",
+	}
+	for name, topic := range cases {
+		t.Run(name, func(t *testing.T) {
+			fp := &fakeProducer{}
+			srv := newTestServer(fp)
+
+			req := httptest.NewRequest(http.MethodPost, "/topics/"+topic+"/messages", strings.NewReader("x"))
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			if fp.gotTopic != topic {
+				t.Errorf("gotTopic = %q, want %q", fp.gotTopic, topic)
+			}
+		})
+	}
+}
+
+func TestProduceInvalidTopicNames(t *testing.T) {
+	// Paths are percent-encoded; the handler sees the decoded topic.
+	cases := map[string]string{
+		"too long":          strings.Repeat("a", 250),
+		"far too long":      strings.Repeat("a", 40<<10), // would overflow an int16 length prefix
+		"space":             "a%20b",
+		"slash":             "a%2Fb",
+		"colon":             "a:b",
+		"non-ascii":         "caf%C3%A9",
+		"single dot":        "%2E",
+		"double dot":        "%2E%2E",
+		"control character": "a%00b",
+	}
+	for name, path := range cases {
+		t.Run(name, func(t *testing.T) {
+			fp := &fakeProducer{}
+			srv := newTestServer(fp)
+
+			req := httptest.NewRequest(http.MethodPost, "/topics/"+path+"/messages", strings.NewReader("x"))
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			if fp.gotTopic != "" {
+				t.Errorf("producer was called with topic %q, want no produce", fp.gotTopic)
+			}
+		})
+	}
+}
+
 func TestProduceProducerError(t *testing.T) {
 	fp := &fakeProducer{produceErr: errors.New("broker down")}
 	srv := newTestServer(fp)

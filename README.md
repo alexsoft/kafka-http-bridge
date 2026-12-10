@@ -47,14 +47,14 @@ curl -X POST localhost:8090/topics/demo/messages \
 
 | | |
 |---|---|
-| **Topic** | from the URL path |
+| **Topic** | from the URL path. Must follow Kafka's naming rules: 1–249 characters from `[a-zA-Z0-9._-]`, not `.` or `..`. |
 | **Key** | `X-Kafka-Key` header (optional). Absent → nil key, partitioner picks. |
 | **Value** | the request body, sent unchanged. No content-type is assumed. |
 
 | Status | Meaning |
 |---|---|
 | `200` | acked by all in-sync replicas → `{"topic","partition","offset"}` |
-| `400` | empty topic, or the body could not be read |
+| `400` | invalid topic name (see above), or the body could not be read |
 | `404` | unknown topic/partition — the bridge does **not** auto-create topics |
 | `413` | body over `BRIDGE_MAX_BODY_BYTES`, or Kafka rejected it as too large |
 | `502` | produce failed after retries (e.g. cluster unreachable) |
