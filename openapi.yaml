@@ -15,6 +15,12 @@ info:
     **Topics are never auto-created** — producing to an unknown topic is a
     `404`. **Delivery is at-least-once**: a client that times out and retries
     can create a duplicate record, so consumers should dedupe.
+
+    **Every response has a JSON body**, including the router's own: a path
+    that matches no route is `404 {"error":"not found"}`, a wrong method on
+    a known path is `405 {"error":"method not allowed"}` with an `Allow`
+    header, and a non-canonical path (`//`, `/./`) is a `307` to the cleaned
+    path with `{"error":"temporary redirect"}`.
   license:
     name: See LICENSE
     url: https://github.com/alexsoft/kafka-http-bridge/blob/main/LICENSE
@@ -125,19 +131,31 @@ paths:
                 error: 'unknown topic or partition: UNKNOWN_TOPIC_OR_PARTITION: This server does not host this topic-partition.'
         '413':
           description: |
-            Body exceeds `BRIDGE_MAX_BODY_BYTES`, or Kafka rejected the record
-            as larger than the topic's `max.message.bytes`.
+            The record is too large, rejected at one of three limits:
+
+            1. `BRIDGE_MAX_BODY_BYTES` (default 1 MiB), checked by the bridge
+               before anything reaches Kafka.
+            2. The Kafka client's record batch limit, 1,000,012 bytes including
+               the key and record overhead. This is lower than the 1 MiB
+               default above, so with default settings a body between about
+               1,000,000 bytes and 1 MiB fails here, before reaching a broker.
+            3. The topic's `max.message.bytes`, enforced by the broker, if it
+               is set lower than the client limit.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
-                httpLimit:
-                  summary: Rejected by the bridge before produce
+                bridgeLimit:
+                  summary: Over BRIDGE_MAX_BODY_BYTES
                   value:
                     error: request body exceeds limit
-                kafkaLimit:
-                  summary: Rejected by Kafka
+                clientLimit:
+                  summary: Over the Kafka client's batch limit
+                  value:
+                    error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept. (uncompressed_bytes=1000100)'
+                brokerLimit:
+                  summary: Over the topic's max.message.bytes
                   value:
                     error: 'message too large: MESSAGE_TOO_LARGE: The request included a message larger than the max message size the server will accept.'
         '502':
@@ -159,7 +177,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: 'produce timed out: context deadline exceeded'
+                error: 'produce timed out: records have timed out before they were able to be produced'
   /health:
     get:
       tags: [probes]
@@ -237,7 +255,9 @@ components:
         - status: ok
     Error:
       type: object
-      description: Error body returned for every non-2xx response.
+      description: |
+        Body of every non-2xx response, including the router's own `404`,
+        `405` and `307`.
       required: [error]
       properties:
         error:
