@@ -43,6 +43,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
             type=sha
 
       - name: Build and push
@@ -54,3 +55,27 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  github-release:
+    name: Create GitHub release
+    needs: publish # only release once the image is actually published
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Needed for creating the release
+    steps:
+      - name: Create release from tag annotation and merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Read the annotation via the API: actions/checkout rewrites annotated
+          # tags as lightweight ones. Strip a trailing GPG/SSH signature block.
+          tag_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq 'select(.object.type == "tag") | .object.sha')
+          notes=""
+          if [ -n "$tag_sha" ]; then
+            notes=$(gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq .message | sed '/^-----BEGIN .*SIGNATURE-----$/,$d')
+          fi
+          # --notes is prepended to the generated list of merged PRs.
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes "$notes" --generate-notes
