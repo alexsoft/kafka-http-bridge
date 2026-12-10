@@ -49,9 +49,10 @@ func Load() (Config, error) {
 	if cfg.ShutdownTimeout, err = getEnvDur("SHUTDOWN_TIMEOUT", 10*time.Second); err != nil {
 		return Config{}, err
 	}
-	// Default mirrors Kafka's default max.message.bytes (1 MiB). Raising this
-	// requires raising the broker/topic max.message.bytes and franz-go's
-	// ProducerBatchMaxBytes in step, or requests pass here and fail at produce.
+	// Default mirrors Kafka's default max.message.bytes (1 MiB). franz-go's
+	// default ProducerBatchMaxBytes (1,000,012, including record overhead) is
+	// lower, so bodies just under this cap can still fail at produce with
+	// MessageTooLarge (413). Raising this cap needs both of those raised too.
 	if cfg.MaxBodyBytes, err = getEnvInt64("BRIDGE_MAX_BODY_BYTES", 1<<20); err != nil {
 		return Config{}, err
 	}
