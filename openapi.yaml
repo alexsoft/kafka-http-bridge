@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kafka HTTP Bridge
-  version: 1.0.5
+  version: 1.0.6
   summary: Produce to Kafka over plain HTTP.
   description: |
     `POST` a body to a topic URL; the bridge forwards the body to Kafka
